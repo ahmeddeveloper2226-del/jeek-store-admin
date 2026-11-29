@@ -4,6 +4,10 @@
 import { doc, deleteDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Language } from '../types';
+import notificationsConfig from '../../notifications.config.json';
+
+/** Master switch: edit `mode` in notifications.config.json ("notifications" | "no notifications"). */
+export const NOTIFICATIONS_ENABLED = notificationsConfig.mode.trim().toLowerCase() === 'notifications';
 
 const VAPID_PUBLIC_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) || '';
 
@@ -62,6 +66,7 @@ async function saveSubscription(sub: PushSubscription, lang: Language): Promise<
 }
 
 export async function getPushStatus(): Promise<PushStatus> {
+  if (!NOTIFICATIONS_ENABLED) return 'unsupported';
   if (isIos() && !isStandalone()) return 'ios-install';
   if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
     return 'unsupported';
@@ -108,6 +113,7 @@ export async function disablePush(): Promise<PushStatus> {
 
 /** On every panel load: re-save the subscription (covers rotated endpoints / language change). */
 export async function syncPush(lang: Language): Promise<void> {
+  if (!NOTIFICATIONS_ENABLED) return;
   if ((await getPushStatus()) !== 'on') return;
   const reg = await getRegistration();
   const sub = await reg.pushManager.getSubscription();

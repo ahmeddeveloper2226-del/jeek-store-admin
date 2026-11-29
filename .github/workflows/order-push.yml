@@ -21,15 +21,27 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Read notifications switch
+        id: switch
+        run: |
+          if grep -Eq '"mode"[[:space:]]*:[[:space:]]*"notifications"' notifications.config.json; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo 'Notifications are switched off in notifications.config.json'
+          fi
       - uses: actions/setup-node@v4
+        if: steps.switch.outputs.enabled == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: scripts/package-lock.json
       - name: Install job dependencies
+        if: steps.switch.outputs.enabled == 'true'
         working-directory: scripts
         run: npm ci --no-audit --no-fund
       - name: Send notifications for new orders
+        if: steps.switch.outputs.enabled == 'true'
         working-directory: scripts
         run: node send-order-push.mjs
         env:

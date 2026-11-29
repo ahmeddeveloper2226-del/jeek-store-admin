@@ -1,0 +1,4 @@
+{
+  "_help": "Change \"mode\" to \"no notifications\" to remove the notifications feature everywhere, or \"notifications\" to bring it back. Then commit and push.",
+  "mode": "no notifications"
+}

@@ -11,6 +11,7 @@
 //   VAPID_PRIVATE_KEY         private half of the VAPID key pair
 //   VAPID_SUBJECT             (optional) "mailto:you@example.com"
 
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const WINDOW_MS = 3 * 24 * 60 * 60 * 1000; // only look at orders created in the last 3 days
@@ -155,7 +156,20 @@ export async function run({ db, webpush, now = Date.now(), log = console.log }) 
   return summary;
 }
 
+function notificationsEnabled() {
+  try {
+    const cfg = JSON.parse(readFileSync(new URL('../notifications.config.json', import.meta.url), 'utf8'));
+    return String(cfg.mode).trim().toLowerCase() === 'notifications';
+  } catch {
+    return true; // config missing/unreadable: keep the previous behaviour
+  }
+}
+
 async function main() {
+  if (!notificationsEnabled()) {
+    console.log('notifications.config.json is set to "no notifications": nothing to do.');
+    return;
+  }
   const { FIREBASE_SERVICE_ACCOUNT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
   const missing = ['FIREBASE_SERVICE_ACCOUNT', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'].filter((k) => !process.env[k]);
   if (missing.length) {
