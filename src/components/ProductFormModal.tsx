@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { STUDIO_IMAGE_PRESETS } from '../data/maintenance';
 import { BikeType, CategoryId, Product, ProductColor, ProductDetail } from '../types';
+import { matchesSubCategory, subCategoriesFor } from '../data/subcategories';
 import { useAdmin } from '../context/AdminContext';
 
 interface ProductFormModalProps {
@@ -48,6 +49,21 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
   const [sizeText, setSizeText] = useState(
     initialProduct?.category === 'bikes' ? (initialProduct.sizes || []).join(', ') : '',
   );
+  // Subcategory for accessories / spare parts: a list id, '' (none) or KEEP (a custom value saved earlier).
+  const KEEP = '__keep__';
+  const [subId, setSubId] = useState<string>(() => {
+    if (!initialProduct || initialProduct.category === 'bikes') return '';
+    const found = subCategoriesFor(initialProduct.category).find((s) =>
+      matchesSubCategory(initialProduct, s),
+    );
+    if (found) return found.id;
+    return initialProduct.subCategory || initialProduct.subCategoryAr ? KEEP : '';
+  });
+  const subList = subCategoriesFor(category);
+  const keepsOldSub =
+    Boolean(initialProduct) &&
+    initialProduct!.category === category &&
+    Boolean(initialProduct!.subCategory || initialProduct!.subCategoryAr);
   const [details, setDetails] = useState<ProductDetail[]>(initialProduct?.details || []);
   const [image, setImage] = useState(initialProduct?.image || STUDIO_IMAGE_PRESETS[0].url);
 
@@ -85,6 +101,8 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
     const safeName = name.trim();
     const isBike = category === 'bikes';
     const sub = BIKE_SUBCATEGORIES.find((s) => s.id === bikeType)!;
+    const chosenSub = isBike ? undefined : subList.find((s) => s.id === subId);
+    const keepOldSub = !isBike && subId === KEEP && keepsOldSub;
 
     const sizes = isBike
       ? sizeText
@@ -142,8 +160,16 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
       nameAr: nameAr.trim() || safeName,
       price: Number(price) || 0,
       category,
-      subCategory: isBike ? sub.en : '',
-      subCategoryAr: isBike ? sub.ar : '',
+      subCategory: isBike
+        ? sub.en
+        : keepOldSub
+          ? initialProduct!.subCategory
+          : chosenSub?.en ?? '',
+      subCategoryAr: isBike
+        ? sub.ar
+        : keepOldSub
+          ? initialProduct!.subCategoryAr
+          : chosenSub?.ar ?? '',
       sizes: isBike ? (sizes.length > 0 ? sizes : ['One Size']) : ['One Size'],
       image: image.trim() || STUDIO_IMAGE_PRESETS[0].url,
       details: cleanDetails,
@@ -237,7 +263,10 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
                 </span>
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as CategoryId)}
+                  onChange={(e) => {
+                    setCategory(e.target.value as CategoryId);
+                    setSubId('');
+                  }}
                   className={inputCls}
                 >
                   {(['bikes', 'accessories', 'spare-parts', 'safety'] as CategoryId[]).map((c) => (
@@ -257,6 +286,24 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
                     className={inputCls}
                   >
                     {BIKE_SUBCATEGORIES.map((s) => (
+                      <option key={s.id} value={s.id}>{ar ? s.ar : s.en}</option>
+                    ))}
+                  </select>
+                ) : subList.length > 0 ? (
+                  <select
+                    value={subId === KEEP && !keepsOldSub ? '' : subId}
+                    onChange={(e) => setSubId(e.target.value)}
+                    className={inputCls}
+                  >
+                    <option value="">{ar ? 'بدون قسم فرعي' : 'No subcategory'}</option>
+                    {keepsOldSub && (
+                      <option value={KEEP}>
+                        {ar
+                          ? `${initialProduct!.subCategoryAr || initialProduct!.subCategory} (الحالي)`
+                          : `${initialProduct!.subCategory || initialProduct!.subCategoryAr} (current)`}
+                      </option>
+                    )}
+                    {subList.map((s) => (
                       <option key={s.id} value={s.id}>{ar ? s.ar : s.en}</option>
                     ))}
                   </select>

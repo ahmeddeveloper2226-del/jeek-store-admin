@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import { PRODUCTS } from '../data/catalog';
 import { DEFAULT_MAINTENANCE_CONFIG } from '../data/maintenance';
+import { DEFAULT_TICKER_CONFIG } from '../data/ticker';
 import { auth, db } from '../lib/firebase';
 import {
   Language,
@@ -24,6 +25,7 @@ import {
   Product,
   ProductOrderStatus,
   Theme,
+  TickerConfig,
 } from '../types';
 
 export type AdminTab = 'orders' | 'products' | 'maintenance' | 'past-orders';
@@ -50,6 +52,9 @@ interface AdminContextValue {
   maintenanceConfig: MaintenanceServiceConfig;
   updateMaintenanceConfig: (config: MaintenanceServiceConfig) => void;
   resetMaintenanceConfig: () => void;
+  tickerConfig: TickerConfig;
+  updateTickerConfig: (config: TickerConfig) => void;
+  resetTickerConfig: () => void;
   lastNotice: { text: string; actionTab?: AdminTab } | null;
   clearNotice: () => void;
   signOut: () => void;
@@ -76,6 +81,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const [maintenanceOrders, setMaintenanceOrders] = useState<MaintenanceOrder[]>([]);
   const [maintenanceConfig, setMaintenanceConfig] =
     useState<MaintenanceServiceConfig>(DEFAULT_MAINTENANCE_CONFIG);
+  const [tickerConfig, setTickerConfig] = useState<TickerConfig>(DEFAULT_TICKER_CONFIG);
   const seedChecked = useRef(false);
 
   // Sync Tailwind dark class on <html>
@@ -137,11 +143,21 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       },
       onErr,
     );
+    const unsubTicker = onSnapshot(
+      doc(db, 'config', 'ticker'),
+      (snap) => {
+        if (snap.exists()) {
+          setTickerConfig({ ...DEFAULT_TICKER_CONFIG, ...(snap.data() as Partial<TickerConfig>) });
+        }
+      },
+      onErr,
+    );
     return () => {
       unsubOrders();
       unsubMaint();
       unsubProducts();
       unsubConfig();
+      unsubTicker();
     };
   }, []);
 
@@ -307,6 +323,20 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const updateTickerConfig = (config: TickerConfig) => {
+    if (!db) return;
+    run(setDoc(doc(db, 'config', 'ticker'), config), {
+      text: ar ? 'تم تحديث نص الشريط المتحرك بالمتجر.' : 'Storefront moving tape text updated.',
+    });
+  };
+
+  const resetTickerConfig = () => {
+    if (!db) return;
+    run(setDoc(doc(db, 'config', 'ticker'), DEFAULT_TICKER_CONFIG), {
+      text: ar ? 'تمت استعادة نص الشريط الافتراضي.' : 'Moving tape text restored to default.',
+    });
+  };
+
   const signOut = () => {
     if (auth) void fbSignOut(auth);
   };
@@ -335,6 +365,9 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         maintenanceConfig,
         updateMaintenanceConfig,
         resetMaintenanceConfig,
+        tickerConfig,
+        updateTickerConfig,
+        resetTickerConfig,
         lastNotice,
         clearNotice,
         signOut,

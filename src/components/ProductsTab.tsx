@@ -1,11 +1,12 @@
 import { asset } from '../lib/asset';
 import { useMemo, useState } from 'react';
-import { Edit3, Plus, RotateCcw, Search, Star, Trash2, Wrench } from 'lucide-react';
+import { Edit3, Megaphone, Plus, RotateCcw, Search, Star, Trash2, Wrench } from 'lucide-react';
 import { CategoryId, Product } from '../types';
 import { useAdmin } from '../context/AdminContext';
 import { formatCurrency } from '../data/catalog';
 import { ProductFormModal } from './ProductFormModal';
 import { MaintenanceConfigModal } from './MaintenanceConfigModal';
+import { TickerConfigModal } from './TickerConfigModal';
 
 export function ProductsTab() {
   const {
@@ -17,12 +18,16 @@ export function ProductsTab() {
     maintenanceConfig,
     updateMaintenanceConfig,
     resetMaintenanceConfig,
+    tickerConfig,
+    updateTickerConfig,
+    resetTickerConfig,
     language,
   } = useAdmin();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<'all' | CategoryId>('all');
   const [modalOpen, setModalOpen] = useState(false);
   const [maintModalOpen, setMaintModalOpen] = useState(false);
+  const [tickerModalOpen, setTickerModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -282,6 +287,47 @@ export function ProductsTab() {
           <span>{language === 'ar' ? 'تعديل تفاصيل الصيانة' : 'Edit Maintenance Details'}</span>
         </button>
       </div>
+
+      {/* Home Page Moving Tape Card */}
+      <div className="rounded-2xl border border-zinc-200/90 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-12 h-12 rounded-xl bg-red-600/10 text-red-600 flex items-center justify-center shrink-0">
+            <Megaphone className="w-5 h-5" />
+          </div>
+          <div className="min-w-0 space-y-0.5">
+            <span className="text-[11px] font-mono-tabular font-bold text-red-600 dark:text-red-400">
+              {language === 'ar' ? 'الشريط المتحرك بالصفحة الرئيسية' : 'HOME PAGE MOVING TAPE'}
+            </span>
+            <p
+              dir={language === 'ar' ? 'rtl' : 'ltr'}
+              className="text-xs font-semibold text-zinc-950 dark:text-white truncate"
+            >
+              {language === 'ar' ? tickerConfig.textAr : tickerConfig.textEn}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setTickerModalOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-red-600 text-xs font-bold text-zinc-950 dark:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Edit3 className="w-3.5 h-3.5 text-red-600" />
+          <span>{language === 'ar' ? 'تعديل نص الشريط' : 'Edit Tape Text'}</span>
+        </button>
+      </div>
+
+      {tickerModalOpen && (
+        <TickerConfigModal
+          initialConfig={tickerConfig}
+          onClose={() => setTickerModalOpen(false)}
+          onSave={(updated) => {
+            updateTickerConfig(updated);
+            setTickerModalOpen(false);
+          }}
+          onReset={resetTickerConfig}
+        />
+      )}
 
       {modalOpen && (
         <ProductFormModal

@@ -192,6 +192,11 @@ export interface UserProfile {
   address: string;
 }
 
+export interface TickerConfig {
+  textEn: string;
+  textAr: string;
+}
+
 export interface MaintenanceOptionItem {
   id: string;
   en: string;
