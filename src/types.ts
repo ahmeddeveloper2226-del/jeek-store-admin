@@ -69,6 +69,8 @@ export interface Product {
   forkAr: string;
   colors: ProductColor[];
   image: string;
+  /** Number of extra photos in products/{id}/gallery (missing on products not saved since). */
+  galleryCount?: number;
   isTopSale?: boolean;
   rating: number;
   description: string;

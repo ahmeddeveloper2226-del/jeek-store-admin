@@ -236,6 +236,7 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
       image: image.trim() || STUDIO_IMAGE_PRESETS[0].url,
       details: cleanDetails,
     };
+    if (gallery) payload.galleryCount = gallery.length;
 
     if (isBike) {
       payload.bikeType = bikeType;
