@@ -63,11 +63,11 @@ export function ProductsTab() {
     setModalOpen(true);
   };
 
-  const handleSave = (saved: Product) => {
+  const handleSave = (saved: Product, gallery?: string[]) => {
     if (editingProduct) {
-      updateProduct(saved);
+      updateProduct(saved, gallery);
     } else {
-      addProduct(saved);
+      addProduct(saved, gallery);
     }
     setModalOpen(false);
     setEditingProduct(null);

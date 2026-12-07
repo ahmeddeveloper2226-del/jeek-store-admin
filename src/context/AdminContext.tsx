@@ -16,6 +16,7 @@ import { PRODUCTS } from '../data/catalog';
 import { DEFAULT_MAINTENANCE_CONFIG } from '../data/maintenance';
 import { DEFAULT_TICKER_CONFIG } from '../data/ticker';
 import { auth, db } from '../lib/firebase';
+import { deleteGallery, writeGallery } from '../lib/gallery';
 import {
   Language,
   MaintenanceOrder,
@@ -40,8 +41,9 @@ interface AdminContextValue {
   orders: Order[];
   updateOrderStatus: (orderId: string, status: ProductOrderStatus) => void;
   products: Product[];
-  addProduct: (product: Product) => void;
-  updateProduct: (product: Product) => void;
+  /** `gallery` is only passed when the admin changed the extra photos. */
+  addProduct: (product: Product, gallery?: string[]) => void;
+  updateProduct: (product: Product, gallery?: string[]) => void;
   removeProduct: (productId: string) => void;
   resetCatalog: () => void;
   maintenanceOrders: MaintenanceOrder[];
@@ -215,11 +217,19 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const addProduct = (product: Product) => {
+  /** Saves the product and (if changed) its gallery together: all or nothing. */
+  const saveProduct = (product: Product, sortIndex: number, gallery?: string[]) => {
+    const batch = writeBatch(db!);
+    batch.set(doc(db!, 'products', product.id), { ...product, sortIndex });
+    if (gallery) writeGallery(batch, db!, product.id, gallery);
+    return batch.commit();
+  };
+
+  const addProduct = (product: Product, gallery?: string[]) => {
     if (!db) return;
     const minIndex = products.reduce((m, p) => Math.min(m, p.sortIndex ?? 0), 0);
     run(
-      setDoc(doc(db, 'products', product.id), { ...product, sortIndex: minIndex - 1 }),
+      saveProduct(product, minIndex - 1, gallery),
       {
         text: ar
           ? `تمت إضافة "${product.nameAr}" إلى المتجر.`
@@ -228,18 +238,22 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const updateProduct = (product: Product) => {
+  const updateProduct = (product: Product, gallery?: string[]) => {
     if (!db) return;
     const existing = products.find((p) => p.id === product.id);
     run(
-      setDoc(doc(db, 'products', product.id), { ...product, sortIndex: existing?.sortIndex ?? 0 }),
+      saveProduct(product, existing?.sortIndex ?? 0, gallery),
       { text: ar ? `تم تحديث تفاصيل "${product.nameAr}".` : `Updated "${product.name}" details.` },
     );
   };
 
   const removeProduct = (productId: string) => {
     if (!db) return;
-    run(deleteDoc(doc(db, 'products', productId)), {
+    const database = db;
+    const task = deleteDoc(doc(database, 'products', productId));
+    // Clean-up of the extra photos is best effort: it must not block removing the product.
+    task.then(() => deleteGallery(database, productId)).catch(() => {});
+    run(task, {
       text: ar ? 'تم حذف المنتج من المتجر.' : 'Product removed from store catalog.',
     });
   };
@@ -254,6 +268,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         existing.docs.forEach((d) => batch.delete(d.ref));
         PRODUCTS.forEach((p, i) => batch.set(doc(database, 'products', p.id), { ...p, sortIndex: i }));
         await batch.commit();
+        await Promise.allSettled(existing.docs.map((d) => deleteGallery(database, d.id)));
       })(),
       { text: ar ? 'تمت استعادة قائمة المنتجات الأصلية.' : 'Store catalog restored to default items.' },
     );
