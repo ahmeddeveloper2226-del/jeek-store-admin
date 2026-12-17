@@ -256,7 +256,7 @@ export function OrdersTab() {
               </p>
               <p className="font-mono-tabular text-zinc-600 dark:text-zinc-400">
                 {selectedOrder.items.reduce((acc, i) => acc + i.quantity, 0)}{' '}
-                {language === 'ar' ? 'منتجات' : 'items'} · {language === 'ar' ? 'شحن مجاني' : 'Free Shipping'}
+                {language === 'ar' ? 'منتجات' : 'items'}
               </p>
             </div>
           </div>
