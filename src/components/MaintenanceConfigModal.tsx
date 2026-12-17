@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ImagePlus, Plus, RotateCcw, Trash2, Upload, Wrench, X } from 'lucide-react';
 import { MaintenanceOptionItem, MaintenanceServiceConfig } from '../types';
 import { useAdmin } from '../context/AdminContext';
+import { compressImage } from '../lib/image';
 import { STUDIO_IMAGE_PRESETS } from '../data/maintenance';
 
 interface MaintenanceConfigModalProps {
@@ -65,16 +66,34 @@ export function MaintenanceConfigModal({
   const [newFrameEn, setNewFrameEn] = useState('');
   const [newFrameAr, setNewFrameAr] = useState('');
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // All maintenance settings share one Firestore document, which cannot exceed 1 MB.
+  const MAX_IMAGE_CHARS = 850_000;
+  const [imageError, setImageError] = useState('');
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setGalleryImages((prev) => [...prev, reader.result as string]);
+    setImageError('');
+    try {
+      const photo = await compressImage(file);
+      const used = galleryImages.reduce((sum, img) => sum + img.length, 0);
+      if (used + photo.length > MAX_IMAGE_CHARS) {
+        setImageError(
+          language === 'ar'
+            ? 'حجم الصور أكبر من المسموح. احذف صورة ثم حاول مرة أخرى.'
+            : 'The photos are too large together. Remove one, then try again.',
+        );
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+      setGalleryImages((prev) => [...prev, photo]);
+    } catch {
+      setImageError(
+        language === 'ar'
+          ? 'تعذرت قراءة الصورة. جرّب صورة JPG أو PNG.'
+          : 'This photo could not be read. Try a JPG or PNG file.',
+      );
+    }
   };
 
   const handleAddImageUrl = () => {
@@ -831,6 +850,7 @@ export function MaintenanceConfigModal({
                 <input type="file" accept="image/*" onChange={handleImageUpload} className="sr-only" />
               </label>
             </div>
+            {imageError && <p className="text-xs text-red-600">{imageError}</p>}
 
             <div className="flex flex-wrap gap-1.5 pt-1">
               {STUDIO_IMAGE_PRESETS.map((preset) => {

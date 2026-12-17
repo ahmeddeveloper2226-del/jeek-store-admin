@@ -15,7 +15,7 @@ service cloud.firestore {
       return d.keys().hasOnly(['id','docId','uid','createdAtMs','date','status','total','customerName',
                                'phone','paymentMethod','address','notes','items'])
         && (!('uid' in d) || (request.auth != null && d.uid == request.auth.uid))
-        && d.status == 'Preparing'
+        && d.status == 'Pending'
         && d.total is number && d.total >= 0
         && str(d.customerName, 120) && d.customerName.size() > 0
         && str(d.phone, 40) && d.phone.size() >= 5
@@ -43,11 +43,17 @@ service cloud.firestore {
     match /products/{id} {
       allow read: if true;
       allow write: if isAdmin();
+
+      // Extra product photos.
+      match /gallery/{slot} {
+        allow read: if true;
+        allow write: if isAdmin();
+      }
     }
 
-    // Storefront maintenance-page settings are public; the "meta" doc is admin-only.
+    // Storefront settings (maintenance page, moving tape) are public; the "meta" doc is admin-only.
     match /config/{id} {
-      allow read: if id == 'maintenance' || isAdmin();
+      allow read: if id in ['maintenance', 'ticker'] || isAdmin();
       allow write: if isAdmin();
     }
 
@@ -58,7 +64,12 @@ service cloud.firestore {
       allow list: if isAdmin()
         || (request.auth != null && resource.data.uid == request.auth.uid);
       allow create: if validOrder();
-      allow update, delete: if isAdmin();
+      // A customer may cancel an order while it is still being prepared, and change nothing else.
+      allow update: if isAdmin()
+        || (resource.data.status == 'Preparing'
+            && request.resource.data.status == 'Cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']));
+      allow delete: if isAdmin();
     }
 
     match /maintenanceOrders/{id} {

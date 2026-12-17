@@ -3,6 +3,8 @@ import { useMemo, useState } from 'react';
 import { Edit3, Megaphone, Plus, RotateCcw, Search, Star, Trash2, Wrench } from 'lucide-react';
 import { CategoryId, Product } from '../types';
 import { useAdmin } from '../context/AdminContext';
+import { detailLines } from '../lib/details';
+import { matchesSearch } from '../lib/search';
 import { formatCurrency } from '../data/catalog';
 import { ProductFormModal } from './ProductFormModal';
 import { MaintenanceConfigModal } from './MaintenanceConfigModal';
@@ -11,6 +13,7 @@ import { TickerConfigModal } from './TickerConfigModal';
 export function ProductsTab() {
   const {
     products,
+    productsLoaded,
     addProduct,
     updateProduct,
     removeProduct,
@@ -32,16 +35,9 @@ export function ProductsTab() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return products.filter((p) => {
       if (catFilter !== 'all' && p.category !== catFilter) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.nameAr.toLowerCase().includes(q) ||
-        p.element.toLowerCase().includes(q) ||
-        p.subCategory.toLowerCase().includes(q)
-      );
+      return matchesSearch(p, search);
     });
   }, [products, catFilter, search]);
 
@@ -79,7 +75,11 @@ export function ProductsTab() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-6">
         <div className="space-y-1.5">
           <span className="text-xs font-mono-tabular font-semibold text-red-600 dark:text-red-400">
-            {products.length} {language === 'ar' ? 'منتج بالمتجر' : 'STORE ITEMS'}
+            {productsLoaded
+              ? `${products.length} ${language === 'ar' ? 'منتج بالمتجر' : 'STORE ITEMS'}`
+              : language === 'ar'
+                ? 'جارٍ تحميل المنتجات...'
+                : 'Loading products...'}
           </span>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-950 dark:text-white">
             {language === 'ar' ? 'منتجاتك' : 'Your Products'}
@@ -94,7 +94,14 @@ export function ProductsTab() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={resetCatalog}
+            onClick={() => {
+              const ok = window.confirm(
+                language === 'ar'
+                  ? `تحذير: سيتم حذف كل منتجاتك (${products.length}) نهائياً ووضع المنتجات التجريبية بدلاً منها. لا يمكن التراجع. هل تريد المتابعة؟`
+                  : `Warning: this permanently deletes all ${products.length} of your products and puts the demo products in their place. It cannot be undone. Continue?`,
+              );
+              if (ok) resetCatalog();
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:border-zinc-950 dark:hover:border-zinc-500 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -143,6 +150,12 @@ export function ProductsTab() {
         </div>
       </div>
 
+      {productsLoaded && filtered.length === 0 && (
+        <p className="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+          {language === 'ar' ? 'لا توجد منتجات مطابقة.' : 'No matching products.'}
+        </p>
+      )}
+
       {/* Product Management Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {filtered.map((product) => {
@@ -186,16 +199,21 @@ export function ProductsTab() {
                   </div>
 
                   <div className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1">
-                    <p>
-                      <span className="text-zinc-400">{language === 'ar' ? 'الخامة:' : 'Element:'} </span>
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-200">
-                        {language === 'ar' ? product.elementAr : product.element}
-                      </span>
-                    </p>
+                    {product.element !== 'N/A' && (
+                      <p>
+                        <span className="text-zinc-400">{language === 'ar' ? 'الخامة:' : 'Element:'} </span>
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-200">
+                          {language === 'ar' ? product.elementAr : product.element}
+                        </span>
+                      </p>
+                    )}
+                    {detailLines(product).length > 0 && (
+                      <p dir="auto" className="line-clamp-2">{detailLines(product).join(' · ')}</p>
+                    )}
                     <p className="font-mono-tabular">
                       <span className="text-zinc-400">{language === 'ar' ? 'المقاسات:' : 'Sizes:'} </span>
                       <span>{product.sizes.join(' / ')}</span>
-                      <span> · {product.weightKg} kg</span>
+                      {product.weightKg > 0 && <span> · {product.weightKg} kg</span>}
                     </p>
                   </div>
 

@@ -53,7 +53,8 @@ export interface Product {
   subCategory: string;
   subCategoryAr: string;
   bikeType?: BikeType;
-  details?: ProductDetail[];
+  /** Free-text lines; products saved by older admin versions hold name + value pairs. */
+  details?: (string | ProductDetail)[];
   price: number;
   element: string;
   elementAr: string;

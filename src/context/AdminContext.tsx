@@ -41,6 +41,7 @@ interface AdminContextValue {
   orders: Order[];
   updateOrderStatus: (orderId: string, status: ProductOrderStatus) => void;
   products: Product[];
+  productsLoaded: boolean;
   /** `gallery` is only passed when the admin changed the extra photos. */
   addProduct: (product: Product, gallery?: string[]) => void;
   updateProduct: (product: Product, gallery?: string[]) => void;
@@ -80,6 +81,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoaded, setProductsLoaded] = useState(false);
   const [maintenanceOrders, setMaintenanceOrders] = useState<MaintenanceOrder[]>([]);
   const [maintenanceConfig, setMaintenanceConfig] =
     useState<MaintenanceServiceConfig>(DEFAULT_MAINTENANCE_CONFIG);
@@ -125,6 +127,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         const list = snap.docs.map((d) => d.data() as Product);
         list.sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
         setProducts(list);
+        setProductsLoaded(true);
         // First ever login: publish the default catalog once.
         if (snap.empty && !seedChecked.current && !snap.metadata.fromCache) {
           seedChecked.current = true;
@@ -368,6 +371,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         orders,
         updateOrderStatus,
         products,
+        productsLoaded,
         addProduct,
         updateProduct,
         removeProduct,

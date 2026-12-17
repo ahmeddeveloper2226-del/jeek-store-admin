@@ -1,12 +1,14 @@
 // jeek-admin-panel/src/components/ProductFormModal.tsx
 import { asset } from '../lib/asset';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2, Upload, X } from 'lucide-react';
 import { STUDIO_IMAGE_PRESETS } from '../data/maintenance';
-import { BikeType, CategoryId, Product, ProductColor, ProductDetail } from '../types';
+import { BikeType, CategoryId, Product, ProductColor } from '../types';
 import { matchesSubCategory, subCategoriesFor } from '../data/subcategories';
 import { useAdmin } from '../context/AdminContext';
+import { detailLines } from '../lib/details';
 import { db } from '../lib/firebase';
+import { compressImage } from '../lib/image';
 import { loadGallery, MAX_GALLERY_IMAGES } from '../lib/gallery';
 
 interface ProductFormModalProps {
@@ -35,33 +37,6 @@ const DEFAULT_COLORS: ProductColor[] = [
 
 const inputCls =
   'w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-white';
-
-// Uploaded photos are resized + compressed so each stays far below Firestore's 1 MB document limit.
-function compressImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Unreadable image'));
-      img.onload = () => {
-        const maxSide = 1000;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Canvas unavailable'));
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
-      };
-      img.src = reader.result as string;
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFormModalProps) {
   const { language } = useAdmin();
@@ -93,11 +68,22 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
     Boolean(initialProduct) &&
     initialProduct!.category === category &&
     Boolean(initialProduct!.subCategory || initialProduct!.subCategoryAr);
-  const [details, setDetails] = useState<ProductDetail[]>(initialProduct?.details || []);
+  const [details, setDetails] = useState<string[]>(() => {
+    const saved = initialProduct ? detailLines(initialProduct) : [];
+    return saved.length > 0 ? saved : [''];
+  });
+  const [isTopSale, setIsTopSale] = useState(Boolean(initialProduct?.isTopSale));
+  const detailInputs = useRef<(HTMLInputElement | null)[]>([]);
   const [image, setImage] = useState(initialProduct?.image || STUDIO_IMAGE_PRESETS[0].url);
 
-  const updateDetail = (idx: number, patch: Partial<ProductDetail>) =>
-    setDetails((prev) => prev.map((d, i) => (i === idx ? { ...d, ...patch } : d)));
+  const updateDetail = (idx: number, text: string) =>
+    setDetails((prev) => prev.map((d, i) => (i === idx ? text : d)));
+
+  /** Adds an empty line after `idx` and puts the cursor in it. */
+  const addDetailAfter = (idx: number) => {
+    setDetails((prev) => [...prev.slice(0, idx + 1), '', ...prev.slice(idx + 1)]);
+    window.setTimeout(() => detailInputs.current[idx + 1]?.focus(), 0);
+  };
 
   // Gallery: null while an existing product's photos are still loading.
   const [gallery, setGallery] = useState<string[] | null>(initialProduct ? null : []);
@@ -173,9 +159,7 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
           .filter(Boolean)
       : [];
 
-    const cleanDetails = details
-      .map((d) => ({ name: d.name.trim(), value: d.value.trim() }))
-      .filter((d) => d.name && d.value);
+    const cleanDetails = details.map((d) => d.trim()).filter(Boolean);
 
     // Fields that are no longer edited here keep their existing value (when editing)
     // or get a neutral default, so the storefront keeps working.
@@ -235,6 +219,7 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
       sizes: isBike ? (sizes.length > 0 ? sizes : ['One Size']) : ['One Size'],
       image: image.trim() || STUDIO_IMAGE_PRESETS[0].url,
       details: cleanDetails,
+      isTopSale,
     };
     if (gallery) payload.galleryCount = gallery.length;
 
@@ -391,38 +376,52 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
                   />
                 </label>
               )}
+
+              <label className="sm:col-span-2 inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isTopSale}
+                  onChange={(e) => setIsTopSale(e.target.checked)}
+                  className="w-4 h-4 accent-red-600"
+                />
+                <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                  {ar
+                    ? 'إظهار في "الأكثر مبيعاً" بالصفحة الرئيسية (أول ٥ منتجات)'
+                    : 'Show in "Top Sales" on the home page (first 5 products)'}
+                </span>
+              </label>
             </div>
           </div>
 
           {/* Custom details */}
           <div className="space-y-3">
             <h3 className="font-display text-sm font-extrabold text-zinc-950 dark:text-white border-b border-zinc-100 dark:border-zinc-800 pb-2">
-              {ar ? 'تفاصيل إضافية' : 'Additional Details'}
+              {ar ? 'تفاصيل المنتج' : 'Product Details'}
             </h3>
 
-            {details.length === 0 && (
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {ar
-                  ? 'لا توجد تفاصيل إضافية. أضف أي تفصيلة باسمها ومحتواها.'
-                  : 'No extra details yet. Add any detail with its own name and content.'}
-              </p>
-            )}
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {ar
+                ? 'اكتب كل تفصيلة في سطر، مثال: ٢١ سرعة، مساعد أمامي، فرامل ديسك. اضغط Enter لإضافة سطر جديد.'
+                : 'Write one detail per line, e.g. 21 speed, front suspension, disc brakes. Press Enter for a new line.'}
+            </p>
 
             {details.map((d, idx) => (
               <div key={idx} className="flex items-center gap-2 text-xs">
                 <input
                   type="text"
-                  value={d.name}
-                  onChange={(e) => updateDetail(idx, { name: e.target.value })}
-                  placeholder={ar ? 'اسم التفصيلة (مثال: الوزن)' : 'Detail name (e.g. Weight)'}
+                  ref={(el) => {
+                    detailInputs.current[idx] = el;
+                  }}
+                  dir="auto"
+                  value={d}
+                  onChange={(e) => updateDetail(idx, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                    e.preventDefault(); // Enter adds a line instead of saving the product
+                    addDetailAfter(idx);
+                  }}
+                  placeholder={ar ? 'مثال: ٢١ سرعة' : 'e.g. 21 speed'}
                   className={`${inputCls} flex-1`}
-                />
-                <input
-                  type="text"
-                  value={d.value}
-                  onChange={(e) => updateDetail(idx, { value: e.target.value })}
-                  placeholder={ar ? 'المحتوى (مثال: ١٢ كجم)' : 'Content (e.g. 12 kg)'}
-                  className={`${inputCls} flex-[2]`}
                 />
                 <button
                   type="button"
@@ -437,7 +436,7 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
 
             <button
               type="button"
-              onClick={() => setDetails((prev) => [...prev, { name: '', value: '' }])}
+              onClick={() => addDetailAfter(details.length - 1)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-bold hover:border-red-600 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
