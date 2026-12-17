@@ -38,6 +38,13 @@ const DEFAULT_COLORS: ProductColor[] = [
 const inputCls =
   'w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-950 dark:text-white';
 
+/** Keeps digits and the decimal point, turning Arabic keyboard digits (٢٥٠) into 250. */
+const cleanPrice = (text: string) =>
+  text
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/٫/g, '.')
+    .replace(/[^0-9.]/g, '');
+
 export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFormModalProps) {
   const { language } = useAdmin();
   const ar = language === 'ar';
@@ -300,7 +307,7 @@ export function ProductFormModal({ initialProduct, onClose, onSave }: ProductFor
                   inputMode="decimal"
                   required
                   value={price}
-                  onChange={(e) => setPrice(e.target.value.replace(/[^0-9.]/g, ''))}
+                  onChange={(e) => setPrice(cleanPrice(e.target.value))}
                   className={`${inputCls} font-mono-tabular`}
                 />
               </label>

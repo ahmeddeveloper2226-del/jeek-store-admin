@@ -75,7 +75,7 @@ service cloud.firestore {
     match /maintenanceOrders/{id} {
       allow get: if true;
       allow list: if isAdmin();
-      allow create: if validMaintenance();
+      allow create: if isAdmin() || validMaintenance();
       allow update, delete: if isAdmin();
     }
   }
